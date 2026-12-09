@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JS Arcade</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: system-ui, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+      user-select: none;
+    }
+    h1 { margin: 0 0 6px; font-size: 1.8rem; }
+    p { margin: 0 0 16px; color: #94a3b8; }
+    canvas {
+      background: #1e293b;
+      border: 2px solid #38bdf8;
+      border-radius: 10px;
+      max-width: 100%;
+      touch-action: manipulation;
+    }
+    .hud {
+      display: flex;
+      gap: 24px;
+      margin-bottom: 10px;
+      font-weight: 600;
+      font-size: 1.1rem;
+    }
+  </style>
+</head>
+<body>
+  <h1>JS Arcade</h1>
+  <p>Tap screen, Click, or press Space to Jump</p>
+  <div class="hud">
+    <span>Score: <span id="score">0</span></span>
+    <span>Best: <span id="best">0</span></span>
+  </div>
+  <canvas id="game" width="720" height="280"></canvas>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("score");
+    const bestEl = document.getElementById("best");
+
+    let best = Number(localStorage.getItem("cubeBest") || 0);
+    bestEl.textContent = best;
+
+    const groundY = 230;
+    let player = { x: 80, y: groundY - 32, size: 32, vy: 0, grounded: true, rot: 0 };
+    let spikes = [];
+    let score = 0;
+    let speed = 6;
+    let spawnTimer = 0;
+    let gameOver = false;
+
+    function jump() {
+      if (gameOver) {
+        player = { x: 80, y: groundY - 32, size: 32, vy: 0, grounded: true, rot: 0 };
+        spikes = [];
+        score = 0;
+        speed = 6;
+        gameOver = false;
+        return;
+      }
+      if (player.grounded) {
+        player.vy = -12.5;
+        player.grounded = false;
+      }
+    }
+
+    window.addEventListener("keydown", e => {
+      if (e.code === "Space" || e.code === "ArrowUp") jump();
+    });
+    canvas.addEventListener("pointerdown", jump);
+
+    function loop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Ground
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
+
+      if (!gameOver) {
+        player.vy += 0.65;
+        player.y += player.vy;
+        if (player.y >= groundY - player.size) {
+          player.y = groundY - player.size;
+          player.vy = 0;
+          player.grounded = true;
+          player.rot = Math.round(player.rot / (Math.PI / 2)) * (Math.PI / 2);
+        } else {
+          player.rot += 0.12;
+        }
+
+        spawnTimer--;
+        if (spawnTimer <= 0) {
+          spikes.push({ x: canvas.width + 20, w: 26, h: 30 });
+          spawnTimer = Math.floor(55 + Math.random() * 45);
+        }
+
+        for (let i = spikes.length - 1; i >= 0; i--) {
+          let s = spikes[i];
+          s.x -= speed;
+
+          // Collision check
+          if (
+            player.x + 6 < s.x + s.w - 6 &&
+            player.x + player.size - 6 > s.x + 6 &&
+            player.y + player.size - 4 > groundY - s.h
+          ) {
+            gameOver = true;
+            if (score > best) {
+              best = score;
+              localStorage.setItem("cubeBest", best);
+              bestEl.textContent = best;
+            }
+          }
+
+          if (s.x + s.w < 0) {
+            spikes.splice(i, 1);
+            score++;
+            scoreEl.textContent = score;
+            if (score % 5 === 0) speed += 0.35;
+          }
+        }
+      }
+
+      // Draw Player
+      ctx.save();
+      ctx.translate(player.x + player.size / 2, player.y + player.size / 2);
+      ctx.rotate(player.rot);
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(-player.size / 2, -player.size / 2, player.size, player.size);
+      ctx.restore();
+
+      // Draw Spikes
+      ctx.fillStyle = "#f43f5e";
+      for (let s of spikes) {
+        ctx.beginPath();
+        ctx.moveTo(s.x, groundY);
+        ctx.lineTo(s.x + s.w / 2, groundY - s.h);
+        ctx.lineTo(s.x + s.w, groundY);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      if (gameOver) {
+        ctx.fillStyle = "rgba(15, 23, 42, 0.75)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "bold 26px system-ui";
+        ctx.textAlign = "center";
+        ctx.fillText("Game Over — Tap or Press Space to Retry", canvas.width / 2, canvas.height / 2);
+      }
+
+      requestAnimationFrame(loop);
+    }
+    loop();
+  </script>
+</body>
+</html>
